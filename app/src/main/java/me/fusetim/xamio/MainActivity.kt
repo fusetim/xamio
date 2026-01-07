@@ -1,6 +1,9 @@
 package me.fusetim.xamio
 
 import android.app.Service
+import android.content.Context
+import android.content.Context.MODE_PRIVATE
+import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,10 +15,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +30,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import me.fusetim.xamio.ui.theme.XAMIOTheme
@@ -47,18 +56,20 @@ fun ServiceView(
     modifier: Modifier
 ) {
     val status: List<String> = listOf(
-        "Service status:",
-        "Last result:",
-        "Last alert:"
+        "Service status:", "Last result:", "Last alert:"
     );
 
     var serviceEnable by rememberSaveable { mutableStateOf(false) }
     val sensorStatus = status.map { SensorStatus(it, "???") };
-    sensorStatus[1].value = if (serviceEnable) { "OK" } else { "KO" };
+    sensorStatus[1].value = if (serviceEnable) {
+        "OK"
+    } else {
+        "KO"
+    };
 
     val actions: List<ServiceAction> = listOf(
-        ServiceAction("Start", {serviceEnable = true;}),
-        ServiceAction("Stop", {serviceEnable = false;})
+        ServiceAction("Start", { serviceEnable = true; }),
+        ServiceAction("Stop", { serviceEnable = false; })
     )
 
     Column(
@@ -66,6 +77,7 @@ fun ServiceView(
     ) {
         StatusList(sensorStatus)
         Actions(actions)
+        StartOnBoot()
     }
 }
 
@@ -73,10 +85,41 @@ data class SensorStatus(val name: String, var value: String);
 data class ServiceAction(val name: String, val onClick: () -> Unit);
 
 @Composable
+fun StartOnBoot() {
+    val context = LocalContext.current;
+    var startOnBoot by rememberSaveable{
+        // Load the context from SharedPreferences
+        val prefs = context.getSharedPreferences("prefs", MODE_PRIVATE);
+        mutableStateOf(prefs.getBoolean("start_on_boot", false))
+    }
+
+    fun onChange(value: Boolean) {
+        val prefs = context.getSharedPreferences("prefs", MODE_PRIVATE);
+        prefs.edit().putBoolean("start_on_boot", value).commit();
+        startOnBoot = value;
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.toggleable(
+            value = startOnBoot,
+            onValueChange = { onChange(it) },
+            role = Role.Checkbox,
+        )
+    ) {
+        Checkbox(
+            checked = startOnBoot,
+            onCheckedChange = null,
+        )
+        Text("Start on boot")
+    }
+}
+
+
+@Composable
 fun StatusList(statusList: List<SensorStatus>) {
     Column(
-        horizontalAlignment = Alignment.Start,
-        modifier = Modifier.fillMaxWidth()
+        horizontalAlignment = Alignment.Start, modifier = Modifier.fillMaxWidth()
     ) {
         for (el in statusList) {
             SensorStatusW(el)
@@ -86,11 +129,11 @@ fun StatusList(statusList: List<SensorStatus>) {
 
 @Composable
 fun SensorStatusW(status: SensorStatus) {
-    Row (
+    Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
-    ){
+    ) {
         Text(
             text = status.name,
         )
@@ -110,7 +153,9 @@ fun Actions(actionList: List<ServiceAction>) {
         for (act in actionList) {
             Button(
                 onClick = act.onClick,
-                modifier = Modifier.fillMaxWidth(0.5f).padding(horizontal = 8.dp)
+                modifier = Modifier
+                    .fillMaxWidth(0.5f)
+                    .padding(horizontal = 8.dp)
             ) {
                 Text(text = act.name)
             }
@@ -146,5 +191,13 @@ fun StatusListPreview() {
     val sensors = listOf(sensor1, sensor2, sensor3);
     XAMIOTheme {
         StatusList(sensors)
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun StartOnBootPreview() {
+    XAMIOTheme {
+        StartOnBoot()
     }
 }
