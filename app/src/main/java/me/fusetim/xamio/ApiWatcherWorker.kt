@@ -1,7 +1,10 @@
 package me.fusetim.xamio
 
+import android.app.Activity
 import android.content.Context
 import android.util.Log
+import android.view.View
+import androidx.work.CoroutineWorker
 import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -18,7 +21,7 @@ class SetupApiWatcherWorker(val appContext: Context, workerParams: WorkerParamet
         Log.println(Log.INFO, logTag, "Setup...")
 
         // Setup a new periodic task
-        val reqPer = PeriodicWorkRequestBuilder<PeriodicApiWatcher>(
+        val reqPer = PeriodicWorkRequestBuilder<RefreshApiDataWorker>(
             repeatInterval = 15,
             repeatIntervalTimeUnit = TimeUnit.HOURS,
         ).build();
@@ -29,14 +32,23 @@ class SetupApiWatcherWorker(val appContext: Context, workerParams: WorkerParamet
     }
 }
 
-class PeriodicApiWatcher(appContext: Context, workerParams: WorkerParameters):
-    Worker(appContext, workerParams) {
-    private val logTag = "PerApiWchWk";
+class RefreshApiDataWorker(val appContext: Context, workerParams: WorkerParameters):
+    CoroutineWorker(appContext, workerParams) {
+    private val logTag = "RefreshApiDataWorker";
 
-    override fun doWork(): Result {
-        Log.println(Log.INFO, logTag, "Executing...")
 
-        // Indicate whether the work finished successfully with the Result
+    override suspend fun doWork(): Result {
+        Log.i("RefreshApiDataWorker", "Executing...")
+
+        val api = IotlabApi(API_ENDPOINT)
+        val data = api.getLastData()
+
+        if (data != null) {
+            Log.i("RefreshApiDataWorker", "Dispatching")
+            SensorEvents.latestSensorData.emit(data)
+            Log.i("RefreshApiDataWorker", "Dispatched!")
+        }
+
         return Result.success()
     }
 }

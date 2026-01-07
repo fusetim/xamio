@@ -19,6 +19,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +30,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,6 +39,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkManager
+import androidx.work.impl.WorkManagerImpl
+import kotlinx.coroutines.launch
 import me.fusetim.xamio.ui.theme.XAMIOTheme
 
 class MainActivity : ComponentActivity() {
@@ -43,7 +57,26 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             XAMIOTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                val snackbarHostState = remember { SnackbarHostState() };
+                val lifecycleOwner = LocalLifecycleOwner.current
+                LaunchedEffect(lifecycleOwner) {
+                    lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        SensorEvents.latestSensorData.collect { message ->
+                            snackbarHostState.showSnackbar(
+                                "NEW DATA ${message.toString()}",
+                                duration = SnackbarDuration.Indefinite,
+                                withDismissAction = true,
+                            )
+                        }
+                    }
+                }
+
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    snackbarHost = {
+                        SnackbarHost(snackbarHostState)
+                    }
+                ) { innerPadding ->
                     ServiceView(modifier = Modifier.padding(innerPadding))
                 }
             }
@@ -58,6 +91,7 @@ fun ServiceView(
     val status: List<String> = listOf(
         "Service status:", "Last result:", "Last alert:"
     );
+    val context = LocalContext.current;
 
     var serviceEnable by rememberSaveable { mutableStateOf(false) }
     val sensorStatus = status.map { SensorStatus(it, "???") };
@@ -69,7 +103,16 @@ fun ServiceView(
 
     val actions: List<ServiceAction> = listOf(
         ServiceAction("Start", { serviceEnable = true; }),
-        ServiceAction("Stop", { serviceEnable = false; })
+        ServiceAction("Stop", { serviceEnable = false; }),
+        ServiceAction("Refresh", {
+            // Expedite Check
+            val req = OneTimeWorkRequestBuilder<RefreshApiDataWorker>()
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .build();
+            WorkManager
+                .getInstance(context)
+                .enqueue(req);
+        })
     )
 
     Column(
